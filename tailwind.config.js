@@ -1,0 +1,110 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: [
+          'Manrope',
+          'Nunito',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif',
+        ],
+        display: [
+          'Nunito',
+          'Manrope',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif',
+        ],
+      },
+      fontWeight: {
+        black: '800',
+      },
+      colors: {
+        surface: {
+          canvas: 'var(--color-surface-canvas)',
+          card: 'var(--color-surface-card)',
+          glass: 'var(--color-surface-glass)',
+          muted: 'var(--color-surface-muted)',
+        },
+        ink: {
+          primary: 'var(--color-ink-primary)',
+          secondary: 'var(--color-ink-secondary)',
+          muted: 'var(--color-ink-muted)',
+        },
+        eco: {
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065f46',
+          900: '#064e3b',
+          950: '#022c22',
+        },
+        teal: {
+          50: '#f0fdfa',
+          100: '#ccfbf1',
+          200: '#99f6e4',
+          500: '#14b8a6',
+          600: '#0d9488',
+          700: '#0f766e',
+          900: '#134e4a',
+        },
+        sun: {
+          50: '#fffbeb',
+          100: '#fef3c7',
+          200: '#fde68a',
+          400: '#fbbf24',
+          500: '#f59e0b',
+          600: '#d97706',
+          800: '#92400e',
+        },
+        coral: {
+          50: '#fff1f2',
+          100: '#ffe4e6',
+          200: '#fecdd3',
+          400: '#fb7185',
+          500: '#f43f5e',
+          600: '#e11d48',
+          700: '#be123c',
+        },
+        game: {
+          sorting: '#059669',
+          memory: '#0891b2',
+          quiz: '#d97706',
+          catcher: '#65a30d',
+        },
+      },
+      borderRadius: {
+        card: 'var(--radius-card)',
+        control: 'var(--radius-control)',
+        pill: 'var(--radius-pill)',
+      },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        'card-hover': 'var(--shadow-card-hover)',
+        elevated: 'var(--shadow-elevated)',
+        glow: 'var(--shadow-glow)',
+      },
+      spacing: {
+        'section-gap': 'var(--space-section-gap)',
+        'card-pad': 'var(--space-card-pad)',
+      },
+      transitionDuration: {
+        fast: 'var(--duration-fast)',
+        normal: 'var(--duration-normal)',
+      },
+    },
+  },
+  plugins: [],
+};

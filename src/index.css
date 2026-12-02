@@ -1,0 +1,186 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-surface-canvas: #f2fbf7;
+  --color-surface-card: #ffffff;
+  --color-surface-glass: rgba(255, 255, 255, 0.84);
+  --color-surface-muted: #ecf7f2;
+
+  --color-ink-primary: #0f241d;
+  --color-ink-secondary: #3b554c;
+  --color-ink-muted: #647c74;
+
+  --radius-card: 1.5rem;
+  --radius-control: 1rem;
+  --radius-pill: 9999px;
+
+  --shadow-card:
+    0 1px 2px rgba(6, 78, 59, 0.05),
+    0 10px 28px -8px rgba(6, 78, 59, 0.1),
+    0 0 0 1px rgba(16, 185, 129, 0.08);
+  --shadow-card-hover:
+    0 4px 10px rgba(6, 78, 59, 0.06),
+    0 20px 40px -12px rgba(5, 150, 105, 0.22),
+    0 0 0 1px rgba(16, 185, 129, 0.22);
+  --shadow-elevated:
+    0 14px 36px -10px rgba(4, 120, 87, 0.34),
+    0 4px 12px rgba(6, 78, 59, 0.12);
+  --shadow-glow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+
+  --space-section-gap: 1.75rem;
+  --space-card-pad: 1.5rem;
+
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+}
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    overflow-x: hidden;
+    font-family: 'Manrope', 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      sans-serif;
+    background-color: var(--color-surface-canvas);
+    color: var(--color-ink-primary);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Nunito', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  button,
+  a,
+  input,
+  select {
+    touch-action: manipulation;
+  }
+
+  *:focus-visible {
+    outline: 3px solid #059669;
+    outline-offset: 2px;
+  }
+}
+
+.eco-canvas-bg {
+  position: relative;
+  background:
+    radial-gradient(60rem 40rem at -5% -10%, rgba(16, 185, 129, 0.16), transparent 60%),
+    radial-gradient(50rem 36rem at 105% 5%, rgba(20, 184, 166, 0.16), transparent 58%),
+    radial-gradient(45rem 32rem at 85% 95%, rgba(251, 191, 36, 0.12), transparent 60%),
+    radial-gradient(40rem 30rem at 10% 90%, rgba(52, 211, 153, 0.14), transparent 55%),
+    var(--color-surface-canvas);
+}
+
+@keyframes ecoFloatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) rotate(4deg);
+  }
+}
+
+@keyframes ecoFloatReverse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, 12px, 0) rotate(-4deg);
+  }
+}
+
+.eco-float-slow {
+  animation: ecoFloatSlow 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.eco-float-reverse {
+  animation: ecoFloatReverse 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes btnSheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+  }
+}
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  animation: btnSheen 0.75s ease-out;
+}
+
+.game-play-zone {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@keyframes ecoArenaShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  40% {
+    transform: translate3d(6px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.eco-shake {
+  animation: ecoArenaShake 0.28s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-float-slow,
+  .eco-float-reverse,
+  .btn-sheen:hover::after,
+  .eco-shake {
+    animation: none !important;
+  }
+}
