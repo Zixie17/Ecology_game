@@ -3,12 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Header } from '../components/Header';
-import { IconPlay, IconRefresh, IconSliders } from '../components/Icons';
+import { IconPlay, IconRefresh } from '../components/Icons';
 import { GameCoverIllustration } from '../components/Illustrations';
 import { Layout } from '../components/Layout';
 import { Modal } from '../components/Modal';
 import { useApp } from '../context/AppContext';
 import { getRandomEcoFact } from '../data/facts';
+import { CatcherGame, type CatcherHudSnapshot } from '../games/catcher/CatcherGame';
+import { MemoryGame, type MemoryHudSnapshot } from '../games/memory/MemoryGame';
+import { QuizGame, type QuizHudSnapshot } from '../games/quiz/QuizGame';
 import { SortingGame, type SortingHudSnapshot } from '../games/sorting/SortingGame';
 import { submitScore } from '../lib/api';
 import { GAME_BALANCE, GAME_IDS, GAMES_META, UI_TEXT } from '../lib/constants';
@@ -29,7 +32,9 @@ export const GamePage: React.FC = () => {
       ? GAME_BALANCE.sorting.durationSec
       : validGame === 'catcher'
         ? GAME_BALANCE.catcher.durationSec
-        : null;
+        : validGame === 'quiz'
+          ? GAME_BALANCE.quiz.secondsPerQuestion
+          : null;
   const initialLives =
     validGame === 'sorting'
       ? GAME_BALANCE.sorting.lives
@@ -51,14 +56,11 @@ export const GamePage: React.FC = () => {
     setRunId((r) => r + 1);
   }, [validGame, initialTime, initialLives]);
 
-  // Таймер для остальных каркасных игр (у sorting собственный точный таймер в rAF)
   useEffect(() => {
-    if (validGame === 'sorting' || paused || timeLeft === null || timeLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setTimeLeft((prev) => (prev !== null && prev > 0 ? prev - 1 : prev));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [validGame, paused, timeLeft]);
+    if (validGame && (!player.name || !player.group)) {
+      navigate(`/nickname?next=/play/${validGame}`, { replace: true });
+    }
+  }, [validGame, player.name, player.group, navigate]);
 
   const finishGameWithScore = useCallback(
     async (finalScore: number) => {
@@ -80,6 +82,7 @@ export const GamePage: React.FC = () => {
         rank: submission.rank,
         savedLocally: submission.savedLocally,
         fact: fact.text,
+        details: submission.error,
       });
       playSound('gameover');
       navigate('/result');
@@ -88,6 +91,24 @@ export const GamePage: React.FC = () => {
   );
 
   const handleSortingHud = useCallback((hud: SortingHudSnapshot) => {
+    setScore(hud.score);
+    setLives(hud.lives);
+    setTimeLeft(hud.timeLeftSec);
+  }, []);
+
+  const handleQuizHud = useCallback((hud: QuizHudSnapshot) => {
+    setScore(hud.score);
+    setTimeLeft(hud.timeLeftSec);
+    setLives(null);
+  }, []);
+
+  const handleMemoryHud = useCallback((hud: MemoryHudSnapshot) => {
+    setScore(hud.score);
+    setTimeLeft(hud.timeLeftSec);
+    setLives(null);
+  }, []);
+
+  const handleCatcherHud = useCallback((hud: CatcherHudSnapshot) => {
     setScore(hud.score);
     setLives(hud.lives);
     setTimeLeft(hud.timeLeftSec);
@@ -164,6 +185,7 @@ export const GamePage: React.FC = () => {
               score={score}
               timeLeftSec={timeLeft}
               lives={lives}
+              maxLives={validGame === 'catcher' ? GAME_BALANCE.catcher.lives : undefined}
               paused={paused}
               onTogglePause={() => {
                 playSound('click');
@@ -175,51 +197,35 @@ export const GamePage: React.FC = () => {
               }}
             />
 
-            <Card
-              padding="lg"
-              className="game-play-zone min-h-[380px] flex flex-col items-center justify-center text-center space-y-5"
-            >
-              <GameCoverIllustration game={validGame} className="w-36 h-28 rounded-2xl shadow-sm" />
-              <div className="space-y-1.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary">
-                  {meta.title}
-                </h1>
-                <p className="text-ink-secondary max-w-md">
-                  {meta.description} Игровая механика будет добавлена на следующем этапе.
-                </p>
-              </div>
+            {validGame === 'quiz' && (
+              <QuizGame
+                key={runId}
+                paused={paused}
+                onPauseRequest={() => setPaused(true)}
+                onHudChange={handleQuizHud}
+                onGameOver={(finalScore) => void finishGameWithScore(finalScore)}
+              />
+            )}
 
-              <Button variant="outline" onClick={() => navigate('/')}>
-                {UI_TEXT.nav.home}
-              </Button>
+            {validGame === 'memory' && (
+              <MemoryGame
+                key={runId}
+                paused={paused}
+                onPauseRequest={() => setPaused(true)}
+                onHudChange={handleMemoryHud}
+                onGameOver={(finalScore) => void finishGameWithScore(finalScore)}
+              />
+            )}
 
-              {import.meta.env.DEV && (
-                <div className="mt-4 w-full max-w-md rounded-control border border-dashed border-sun-400 bg-sun-50/70 p-4 space-y-3">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sun-800">
-                    <IconSliders size={14} />
-                    <span>Dev-инструмент (скрыт в продакшене)</span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        playSound('correct');
-                        setScore((s) => s + 150);
-                      }}
-                    >
-                      +150 очков
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => void finishGameWithScore(score > 0 ? score : 450)}
-                    >
-                      Тест экрана результата
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Card>
+            {validGame === 'catcher' && (
+              <CatcherGame
+                key={runId}
+                paused={paused}
+                onPauseRequest={() => setPaused(true)}
+                onHudChange={handleCatcherHud}
+                onGameOver={(finalScore) => void finishGameWithScore(finalScore)}
+              />
+            )}
           </div>
         </Layout>
       )}

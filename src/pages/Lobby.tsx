@@ -65,7 +65,7 @@ export const Lobby: React.FC = () => {
 
   const handlePlayGame = (gameId: (typeof GAME_IDS)[number]) => {
     playSound('click');
-    if (!player.name) {
+    if (!player.name || !player.group) {
       navigate(`/nickname?next=/play/${gameId}`);
       return;
     }
@@ -81,6 +81,18 @@ export const Lobby: React.FC = () => {
   return (
     <Layout>
       <div className="space-y-6 lg:space-y-4">
+        {config.competitionFinished && (
+          <Card className="bg-gradient-to-r from-sun-50 to-amber-50 border-sun-300 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm font-extrabold text-sun-900">
+              <IconTrophy size={18} className="text-amber-600 shrink-0" />
+              <span>Соревнование завершено организатором! Итоги доступны в рейтинге.</span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/leaderboard')}>
+              Смотреть итоги
+            </Button>
+          </Card>
+        )}
+
         {/* Hero-блок */}
         <motion.section
           initial={{ opacity: 0, y: 12 }}

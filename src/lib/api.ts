@@ -1,15 +1,22 @@
-import { GAME_IDS, HARD_MAX_SCORE, normalizeScore } from './constants';
+import { HARD_MAX_SCORE } from './constants';
 import { normalizeGroup } from './group';
 import {
   buildLocalLeaderboard,
+  clearGroupLocked,
   clearLocalScores,
+  clearPendingScores,
+  enqueuePendingScore,
   getLocalConfig,
-  getLocalScores,
+  getPendingScores,
+  removePendingScore,
   saveLocalConfig,
   saveLocalScore,
+  setGroupLocked,
 } from './storage';
 import type {
+  AdminAction,
   AdminPlayerRow,
+  AdminStats,
   AppConfig,
   GameId,
   LeaderboardResponse,
@@ -47,6 +54,74 @@ async function fetchWithTimeout(
   }
 }
 
+async function parseJsonSafe<T>(res: Response): Promise<T | null> {
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) return null;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+let isFlushingQueue = false;
+
+/**
+ * Повторно отправляет результаты, сохранённые локально при отсутствии сети.
+ * Отправляет по одному за раз при восстановлении связи, чтобы не упереться в 5-сек cooldown на playerId.
+ */
+export async function flushPendingScores(): Promise<{ flushed: number; remaining: number }> {
+  if (isFlushingQueue) {
+    return { flushed: 0, remaining: getPendingScores().length };
+  }
+  const queue = getPendingScores();
+  if (queue.length === 0) {
+    return { flushed: 0, remaining: 0 };
+  }
+
+  isFlushingQueue = true;
+  let flushed = 0;
+
+  try {
+    for (const item of queue) {
+      try {
+        const res = await fetchWithTimeout('/api/score', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: item.playerId,
+            name: item.name,
+            group: item.group,
+            game: item.game,
+            score: item.score,
+          }),
+        });
+
+        const data = await parseJsonSafe<{ ok?: boolean }>(res);
+        if (res.ok && data?.ok) {
+          removePendingScore(item.id);
+          setGroupLocked(item.playerId);
+          flushed += 1;
+          if (queue.length > 1) break;
+        } else if (res.status === 400 || res.status === 403) {
+          // Невалидные данные или отказ (соревнование завершено / группа заблокирована) удаляем из очереди
+          removePendingScore(item.id);
+        } else {
+          // 429 или 5xx — оставляем в очереди до следующей попытки
+          break;
+        }
+      } catch {
+        // Нет сети — прерываем до следующего раза
+        break;
+      }
+    }
+  } finally {
+    isFlushingQueue = false;
+  }
+
+  return { flushed, remaining: getPendingScores().length };
+}
+
 export async function submitScore(payload: SubmitScorePayload): Promise<SubmitScoreResult> {
   const cleanScore = Math.max(0, Math.floor(payload.score));
   const cappedScore = Math.min(cleanScore, HARD_MAX_SCORE[payload.game]);
@@ -67,18 +142,30 @@ export async function submitScore(payload: SubmitScorePayload): Promise<SubmitSc
       body: JSON.stringify(normalizedPayload),
     });
 
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-
-    const data = (await res.json()) as {
+    const data = await parseJsonSafe<{
       ok?: boolean;
       personalBest?: number;
       rank?: number | null;
-      fallback?: boolean;
-    };
+      error?: string;
+    }>(res);
 
-    if (data.fallback) {
+    if (!data) {
+      throw new Error('API unavailable');
+    }
+
+    if (res.status === 400 || res.status === 403) {
+      return {
+        ok: false,
+        savedLocally: true,
+        personalBest: local.personalBest,
+        isNewRecord: local.isNewRecord,
+        rank: null,
+        error: data.error ?? 'Результат не принят сервером',
+      };
+    }
+
+    if (!res.ok || !data.ok) {
+      enqueuePendingScore(normalizedPayload);
       const board = buildLocalLeaderboard(normalizedPayload.game);
       const entry = board.entries.find((e) => e.playerId === normalizedPayload.playerId);
       return {
@@ -87,9 +174,11 @@ export async function submitScore(payload: SubmitScorePayload): Promise<SubmitSc
         personalBest: local.personalBest,
         isNewRecord: local.isNewRecord,
         rank: entry?.rank ?? null,
+        error: data.error,
       };
     }
 
+    setGroupLocked(normalizedPayload.playerId);
     return {
       ok: true,
       savedLocally: false,
@@ -98,6 +187,7 @@ export async function submitScore(payload: SubmitScorePayload): Promise<SubmitSc
       rank: data.rank ?? null,
     };
   } catch {
+    enqueuePendingScore(normalizedPayload);
     const board = buildLocalLeaderboard(normalizedPayload.game);
     const entry = board.entries.find((e) => e.playerId === normalizedPayload.playerId);
     return {
@@ -117,14 +207,14 @@ export async function fetchLeaderboard(tab: LeaderboardTab): Promise<Leaderboard
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('Non-JSON response');
+    const data = await parseJsonSafe<LeaderboardResponse>(res);
+    if (!data || !Array.isArray(data.entries)) {
+      throw new Error('Invalid leaderboard response');
     }
-    const data = (await res.json()) as LeaderboardResponse & { fallback?: boolean };
-    if (data.fallback) {
-      return buildLocalLeaderboard(tab);
-    }
+
+    // Связь есть — пробуем доотправить отложенные очки
+    void flushPendingScores();
+
     return {
       ...data,
       game: tab,
@@ -142,17 +232,21 @@ export async function fetchConfig(): Promise<AppConfig> {
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('Non-JSON response');
+    const data = await parseJsonSafe<{
+      enabledGames?: GameId[];
+      disabledGames?: GameId[];
+      hiddenPlayers?: string[];
+      competitionFinished?: boolean;
+    }>(res);
+    if (!data) {
+      throw new Error('Invalid config response');
     }
-    const data = (await res.json()) as AppConfig & { fallback?: boolean };
-    if (data.fallback) {
-      return getLocalConfig();
-    }
+
     const synced = saveLocalConfig({
-      disabledGames: data.disabledGames ?? [],
+      enabledGames: data.enabledGames,
+      disabledGames: data.disabledGames,
       hiddenPlayers: data.hiddenPlayers ?? [],
+      competitionFinished: Boolean(data.competitionFinished),
     });
     return { ...synced, source: 'api' };
   } catch {
@@ -160,139 +254,206 @@ export async function fetchConfig(): Promise<AppConfig> {
   }
 }
 
+async function callAdminApi<T extends { ok?: boolean; error?: string }>(
+  pin: string,
+  action: AdminAction,
+  payload: Record<string, unknown> = {},
+): Promise<{ status: number; data: T | null; networkError: boolean }> {
+  try {
+    const res = await fetchWithTimeout('/api/admin', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-pin': pin,
+      },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    const data = await parseJsonSafe<T>(res);
+    return { status: res.status, data, networkError: !data };
+  } catch {
+    return { status: 0, data: null, networkError: true };
+  }
+}
+
+export async function adminVerifyPin(pin: string): Promise<{ ok: boolean; error?: string }> {
+  const { status, data, networkError } = await callAdminApi<{ ok?: boolean; error?: string }>(
+    pin,
+    'verify',
+  );
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером. Проверьте подключение или запуск через vercel dev.' };
+  }
+  if (status === 401 || status === 429) {
+    return { ok: false, error: data?.error ?? 'Неверный PIN-код' };
+  }
+  if (status >= 400 || !data?.ok) {
+    return { ok: false, error: data?.error ?? 'Ошибка сервера' };
+  }
+  return { ok: true };
+}
+
 export async function adminResetLeaderboard(pin: string): Promise<{
   ok: boolean;
-  source: 'api' | 'local';
+  config?: AppConfig;
   error?: string;
 }> {
-  try {
-    const res = await fetchWithTimeout('/api/admin/reset', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin }),
-    });
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('API unavailable');
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
-      return {
-        ok: false,
-        source: 'api',
-        error: res.status === 429 ? 'Слишком много попыток. Подождите несколько минут.' : 'Неверный PIN-код',
-      };
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    clearLocalScores();
-    return { ok: true, source: 'api' };
-  } catch {
-    // The PIN can only be checked by the server. Never perform a destructive
-    // local reset when the request failed before the server could verify it.
-    return {
-      ok: false,
-      source: 'local',
-      error: 'Не удалось проверить PIN на сервере. Локальный рейтинг не сброшен.',
-    };
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    config?: AppConfig;
+    error?: string;
+  }>(pin, 'reset');
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером. Рейтинг не сброшен.' };
   }
+  if (status >= 400 || !data?.ok) {
+    return { ok: false, error: data?.error ?? 'Ошибка сброса рейтинга' };
+  }
+  clearLocalScores();
+  clearPendingScores();
+  clearGroupLocked();
+  const saved = data.config ? saveLocalConfig(data.config) : undefined;
+  return { ok: true, config: saved ? { ...saved, source: 'api' } : undefined };
 }
 
-export async function adminManageConfig(
+export async function adminSetCompetitionFinished(
   pin: string,
-  patch: Partial<Pick<AppConfig, 'disabledGames' | 'hiddenPlayers'>>,
-): Promise<{ ok: boolean; config: AppConfig; source: 'api' | 'local'; error?: string }> {
-  const current = getLocalConfig();
-  const nextLocal: AppConfig = {
-    disabledGames: patch.disabledGames ?? current.disabledGames,
-    hiddenPlayers: patch.hiddenPlayers ?? current.hiddenPlayers,
-  };
-
-  try {
-    const res = await fetchWithTimeout('/api/admin/manage', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin, ...patch }),
-    });
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('API unavailable');
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
-      return {
-        ok: false,
-        config: current,
-        source: 'api',
-        error: res.status === 429 ? 'Слишком много попыток. Подождите несколько минут.' : 'Неверный PIN-код',
-      };
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const data = (await res.json()) as { config?: AppConfig };
-    const saved = saveLocalConfig(data.config ?? nextLocal);
-    return { ok: true, config: { ...saved, source: 'api' }, source: 'api' };
-  } catch {
-    // Admin credentials are verified server-side; offline writes would bypass
-    // that check and could silently diverge from the shared event settings.
-    return {
-      ok: false,
-      config: current,
-      source: 'local',
-      error: 'Не удалось проверить PIN на сервере. Настройки не изменены.',
-    };
+  finished: boolean,
+): Promise<{ ok: boolean; config?: AppConfig; error?: string }> {
+  const action: AdminAction = finished ? 'finishCompetition' : 'resumeCompetition';
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    config?: AppConfig;
+    error?: string;
+  }>(pin, action);
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером.' };
   }
+  if (status >= 400 || !data?.ok || !data.config) {
+    return { ok: false, error: data?.error ?? 'Ошибка изменения статуса соревнования' };
+  }
+  const saved = saveLocalConfig(data.config);
+  return { ok: true, config: { ...saved, source: 'api' } };
 }
 
-/** Список игроков для админ-панели (с сервера по PIN; без API — из локального рейтинга). */
-export async function adminFetchPlayers(pin: string): Promise<{
+export async function adminSetPlayerGroup(
+  pin: string,
+  playerId: string,
+  group: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const { status, data, networkError } = await callAdminApi<{ ok?: boolean; error?: string }>(
+    pin,
+    'setPlayerGroup',
+    { playerId, group },
+  );
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером.' };
+  }
+  if (status >= 400 || !data?.ok) {
+    return { ok: false, error: data?.error ?? 'Ошибка изменения группы' };
+  }
+  return { ok: true };
+}
+
+export async function adminMergeGroups(
+  pin: string,
+  fromGroup: string,
+  toGroup: string,
+): Promise<{ ok: boolean; mergedCount?: number; targetGroup?: string; error?: string }> {
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    mergedCount?: number;
+    targetGroup?: string;
+    error?: string;
+  }>(pin, 'mergeGroups', { fromGroup, toGroup });
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером.' };
+  }
+  if (status >= 400 || !data?.ok) {
+    return { ok: false, error: data?.error ?? 'Ошибка объединения групп' };
+  }
+  return { ok: true, mergedCount: data.mergedCount ?? 0, targetGroup: data.targetGroup };
+}
+
+export async function adminSetGameEnabled(
+  pin: string,
+  game: GameId,
+  enabled: boolean,
+): Promise<{ ok: boolean; config?: AppConfig; error?: string }> {
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    config?: { enabledGames: GameId[]; hiddenPlayers: string[] };
+    error?: string;
+  }>(pin, 'setGameEnabled', { game, enabled });
+
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером. Настройки не изменены.' };
+  }
+  if (status >= 400 || !data?.ok || !data.config) {
+    return { ok: false, error: data?.error ?? 'Ошибка сохранения настроек' };
+  }
+  const saved = saveLocalConfig(data.config);
+  return { ok: true, config: { ...saved, source: 'api' } };
+}
+
+export async function adminSetPlayerHidden(
+  pin: string,
+  playerId: string,
+  hidden: boolean,
+): Promise<{ ok: boolean; config?: AppConfig; error?: string }> {
+  const action: AdminAction = hidden ? 'hidePlayer' : 'unhidePlayer';
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    config?: { enabledGames: GameId[]; hiddenPlayers: string[] };
+    error?: string;
+  }>(pin, action, { playerId });
+
+  if (networkError) {
+    return { ok: false, error: 'Нет связи с сервером.' };
+  }
+  if (status >= 400 || !data?.ok || !data.config) {
+    return { ok: false, error: data?.error ?? 'Ошибка обновления игрока' };
+  }
+  const saved = saveLocalConfig(data.config);
+  return { ok: true, config: { ...saved, source: 'api' } };
+}
+
+export async function adminListPlayers(pin: string): Promise<{
   ok: boolean;
   players: AdminPlayerRow[];
-  source: 'api' | 'local';
+  stats: AdminStats;
+  config?: AppConfig;
   error?: string;
 }> {
-  try {
-    const res = await fetchWithTimeout('/api/admin/players', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin }),
-    });
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('API unavailable');
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
-      const data = (await res.json()) as { error?: string };
-      return { ok: false, players: [], source: 'api', error: data.error ?? 'Неверный PIN-код' };
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const data = (await res.json()) as { players?: AdminPlayerRow[] };
-    return { ok: true, players: data.players ?? [], source: 'api' };
-  } catch {
-    // Режим без API: собираем игроков из локальных результатов этого устройства
-    const hidden = new Set(getLocalConfig().hiddenPlayers);
-    const byPlayer = new Map<string, AdminPlayerRow & { bests: Partial<Record<GameId, number>> }>();
-    for (const rec of getLocalScores()) {
-      const row = byPlayer.get(rec.playerId) ?? {
-        playerId: rec.playerId,
-        name: rec.name,
-        group: rec.group,
-        total: 0,
-        hidden: hidden.has(rec.playerId),
-        bests: {},
-      };
-      row.name = rec.name || row.name;
-      row.bests[rec.game] = Math.max(row.bests[rec.game] ?? 0, rec.score);
-      byPlayer.set(rec.playerId, row);
-    }
-    const players = Array.from(byPlayer.values())
-      .map(({ bests, ...row }) => ({
-        ...row,
-        total: GAME_IDS.reduce((sum, g) => sum + normalizeScore(g, bests[g] ?? 0), 0),
-      }))
-      .sort((a, b) => b.total - a.total);
-    return { ok: true, players, source: 'local' };
+  const { status, data, networkError } = await callAdminApi<{
+    ok?: boolean;
+    players?: AdminPlayerRow[];
+    stats?: AdminStats;
+    config?: { enabledGames: GameId[]; hiddenPlayers: string[] };
+    error?: string;
+  }>(pin, 'listPlayers');
+
+  if (networkError) {
+    return {
+      ok: false,
+      players: [],
+      stats: { playersCount: 0, totalPlays: 0 },
+      error: 'Нет связи с сервером. Список игроков недоступен.',
+    };
   }
+  if (status >= 400 || !data?.ok) {
+    return {
+      ok: false,
+      players: [],
+      stats: { playersCount: 0, totalPlays: 0 },
+      error: data?.error ?? 'Ошибка загрузки списка игроков',
+    };
+  }
+
+  const savedConfig = data.config ? { ...saveLocalConfig(data.config), source: 'api' as const } : undefined;
+  return {
+    ok: true,
+    players: data.players ?? [],
+    stats: data.stats ?? { playersCount: (data.players ?? []).length, totalPlays: 0 },
+    config: savedConfig,
+  };
 }

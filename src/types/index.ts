@@ -1,6 +1,15 @@
-export type GameId = 'sorting' | 'memory' | 'quiz' | 'catcher';
-
-export type LeaderboardTab = 'all' | GameId | 'groups';
+export type {
+  AdminAction,
+  AdminPlayerRow,
+  AdminStats,
+  AppConfig,
+  GameId,
+  GroupLeaderboardEntry,
+  LeaderboardEntry,
+  LeaderboardResponse,
+  LeaderboardTab,
+} from '../../shared/types';
+import type { GameId } from '../../shared/types';
 
 export interface PlayerProfile {
   playerId: string;
@@ -15,37 +24,6 @@ export interface ScoreRecord {
   game: GameId;
   score: number;
   updatedAt: number;
-}
-
-export interface LeaderboardEntry {
-  playerId: string;
-  name: string;
-  group: string;
-  score: number;
-  rank: number;
-  isNormalized?: boolean;
-  gamesPlayed?: number;
-}
-
-export interface GroupLeaderboardEntry {
-  group: string;
-  totalScore: number;
-  playersCount: number;
-  rank: number;
-}
-
-export interface LeaderboardResponse {
-  game: LeaderboardTab;
-  entries: LeaderboardEntry[];
-  groups: GroupLeaderboardEntry[];
-  source: 'api' | 'local';
-  updatedAt: number;
-}
-
-export interface AppConfig {
-  disabledGames: GameId[];
-  hiddenPlayers: string[];
-  source?: 'api' | 'local';
 }
 
 export interface LastGameResult {

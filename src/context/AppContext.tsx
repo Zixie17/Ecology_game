@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { fetchConfig } from '../lib/api';
+import { fetchConfig, flushPendingScores } from '../lib/api';
 import {
   getLocalConfig,
   getPlayerProfile,
@@ -33,6 +33,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     void refreshConfig();
+    void flushPendingScores();
+
+    const handleOnline = () => {
+      void flushPendingScores();
+      void refreshConfig();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshConfig();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [refreshConfig]);
 
   const updatePlayer = useCallback((name: string, group: string) => {

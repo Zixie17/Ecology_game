@@ -140,12 +140,25 @@ export const Result: React.FC = () => {
               </p>
             </div>
 
-            {result.savedLocally && (
-              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-sun-800 bg-sun-50 border border-sun-200 rounded-xl px-3.5 py-2 w-full">
-                <IconAlert size={15} className="shrink-0" />
-                <span>{UI_TEXT.messages.savedLocally}</span>
-              </p>
-            )}
+            <p
+              className={
+                result.savedLocally
+                  ? 'inline-flex items-center justify-center gap-1.5 text-xs font-bold text-sun-800 bg-sun-50 border border-sun-200 rounded-xl px-3.5 py-2 w-full'
+                  : 'inline-flex items-center justify-center gap-1.5 text-xs font-bold text-eco-800 bg-eco-50 border border-eco-200 rounded-xl px-3.5 py-2 w-full'
+              }
+            >
+              {result.savedLocally ? (
+                <>
+                  <IconAlert size={15} className="shrink-0" />
+                  <span>{result.details || UI_TEXT.messages.savedLocally}</span>
+                </>
+              ) : (
+                <>
+                  <IconTrophy size={15} className="shrink-0 text-eco-700" />
+                  <span>{UI_TEXT.messages.sharedLeaderboard}</span>
+                </>
+              )}
+            </p>
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <Button
