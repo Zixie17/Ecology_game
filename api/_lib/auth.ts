@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { ApiRequest } from './http.ts';
+import type { ApiRequest } from './http.js';
 
 function sha256(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();

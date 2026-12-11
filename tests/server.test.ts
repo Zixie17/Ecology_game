@@ -9,16 +9,16 @@ import {
   computePlayerTotal,
   defaultServerConfig,
   validateScoreSubmission,
-} from '../api/_lib/core.ts';
-import { verifyAdminPin } from '../api/_lib/auth.ts';
+} from '../api/_lib/core.js';
+import { verifyAdminPin } from '../api/_lib/auth.js';
 import {
   GROUP_TOP_N,
   HARD_MAX_SCORE,
   REFERENCE_MAX_SCORE,
   normalizeScore,
-} from '../shared/constants.ts';
-import { normalizeGroup } from '../shared/group.ts';
-import { validateGroup } from '../shared/profanity.ts';
+} from '../shared/constants.js';
+import { normalizeGroup } from '../shared/group.js';
+import { validateGroup } from '../shared/profanity.js';
 
 const VALID_UUID_1 = '11111111-1111-4111-8111-111111111111';
 const VALID_UUID_2 = '22222222-2222-4222-8222-222222222222';

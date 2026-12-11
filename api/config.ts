@@ -1,6 +1,6 @@
-import { sendJson, type ApiRequest, type ApiResponse } from './_lib/http.ts';
-import { isRedisConfigured } from './_lib/redis.ts';
-import { loadConfig } from './_lib/store.ts';
+import { sendJson, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { isRedisConfigured } from './_lib/redis.js';
+import { loadConfig } from './_lib/store.js';
 
 /** GET /api/config — возвращает { enabledGames, hiddenPlayers, competitionFinished } без PIN */
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {

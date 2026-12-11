@@ -1,4 +1,4 @@
-import type { GameId } from './types.ts';
+import type { GameId } from './types.js';
 
 export const GAME_IDS: GameId[] = ['sorting', 'memory', 'quiz', 'catcher'];
 

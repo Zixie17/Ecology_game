@@ -1,5 +1,5 @@
-import { UI_LIMITS } from './constants.ts';
-import { normalizeGroup } from './group.ts';
+import { UI_LIMITS } from './constants.js';
+import { normalizeGroup } from './group.js';
 
 /**
  * Список корней/шаблонов нецензурной лексики и грубых оскорблений (RU + EN).

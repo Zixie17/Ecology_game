@@ -3,8 +3,8 @@ import {
   sanitizeServerConfig,
   type PlayerRecord,
   type ServerConfig,
-} from './core.ts';
-import { REDIS_KEYS, getRedis } from './redis.ts';
+} from './core.js';
+import { REDIS_KEYS, getRedis } from './redis.js';
 
 function parsePlayerRecord(raw: unknown): PlayerRecord | null {
   if (!raw) return null;

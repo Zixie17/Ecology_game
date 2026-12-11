@@ -1,11 +1,11 @@
-import { GAME_IDS, UI_LIMITS } from '../shared/constants.ts';
-import { normalizeGroup } from '../shared/group.ts';
-import { validateGroup } from '../shared/profanity.ts';
-import type { AdminAction, GameId } from '../shared/types.ts';
-import { getAdminPinFromRequest, verifyAdminPin } from './_lib/auth.ts';
-import { buildAdminPlayersList } from './_lib/core.ts';
-import { getClientIp, readBody, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.ts';
-import { isRedisConfigured } from './_lib/redis.ts';
+import { GAME_IDS, UI_LIMITS } from '../shared/constants.js';
+import { normalizeGroup } from '../shared/group.js';
+import { validateGroup } from '../shared/profanity.js';
+import type { AdminAction, GameId } from '../shared/types.js';
+import { getAdminPinFromRequest, verifyAdminPin } from './_lib/auth.js';
+import { buildAdminPlayersList } from './_lib/core.js';
+import { getClientIp, readBody, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { isRedisConfigured } from './_lib/redis.js';
 import {
   clearIpFailure,
   getIpCounter,
@@ -18,7 +18,7 @@ import {
   saveConfig,
   savePlayer,
   savePlayersBulk,
-} from './_lib/store.ts';
+} from './_lib/store.js';
 
 const VALID_ACTIONS: readonly AdminAction[] = [
   'verify',

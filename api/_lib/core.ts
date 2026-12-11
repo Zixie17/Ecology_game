@@ -4,9 +4,9 @@ import {
   HARD_MAX_SCORE,
   UI_LIMITS,
   normalizeScore,
-} from '../../shared/constants.ts';
-import { normalizeGroup } from '../../shared/group.ts';
-import { validateGroup, validateNickname } from '../../shared/profanity.ts';
+} from '../../shared/constants.js';
+import { normalizeGroup } from '../../shared/group.js';
+import { validateGroup, validateNickname } from '../../shared/profanity.js';
 import type {
   AdminPlayerRow,
   AdminStats,
@@ -15,7 +15,7 @@ import type {
   LeaderboardEntry,
   LeaderboardResponse,
   LeaderboardTab,
-} from '../../shared/types.ts';
+} from '../../shared/types.js';
 
 export interface PlayerRecord {
   playerId: string;

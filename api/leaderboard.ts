@@ -1,9 +1,9 @@
-import { GAME_IDS } from '../shared/constants.ts';
-import type { GameId, LeaderboardTab } from '../shared/types.ts';
-import { buildLeaderboardData } from './_lib/core.ts';
-import { getQueryParam, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.ts';
-import { isRedisConfigured } from './_lib/redis.ts';
-import { loadConfig, loadPlayers } from './_lib/store.ts';
+import { GAME_IDS } from '../shared/constants.js';
+import type { GameId, LeaderboardTab } from '../shared/types.js';
+import { buildLeaderboardData } from './_lib/core.js';
+import { getQueryParam, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { isRedisConfigured } from './_lib/redis.js';
+import { loadConfig, loadPlayers } from './_lib/store.js';
 
 function parseTab(raw: string): LeaderboardTab | null {
   if (!raw || raw === 'all') return 'all';

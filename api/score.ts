@@ -1,13 +1,13 @@
-import { UI_LIMITS } from '../shared/constants.ts';
-import { normalizeGroup } from '../shared/group.ts';
+import { UI_LIMITS } from '../shared/constants.js';
+import { normalizeGroup } from '../shared/group.js';
 import {
   applyPlayerScore,
   computePlayerRankInGame,
   computePlayerTotal,
   validateScoreSubmission,
-} from './_lib/core.ts';
-import { getClientIp, readBody, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.ts';
-import { isRedisConfigured } from './_lib/redis.ts';
+} from './_lib/core.js';
+import { getClientIp, readBody, sendJson, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { isRedisConfigured } from './_lib/redis.js';
 import {
   acquirePlayerCooldown,
   checkIpRateLimit,
@@ -16,7 +16,7 @@ import {
   loadPlayer,
   loadPlayers,
   savePlayer,
-} from './_lib/store.ts';
+} from './_lib/store.js';
 
 /** POST /api/score — { playerId, name, group, game, score } */
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
